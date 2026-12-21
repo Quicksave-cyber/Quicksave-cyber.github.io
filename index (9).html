@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Quicksave — Projects</title>
+<style>
+:root{--bg:#fafaf7;--card:#fff;--ink:#17170f;--mute:#6f6f66;--line:#e6e5de;--accent:#2f5d46}
+@media(prefers-color-scheme:dark){:root{--bg:#111210;--card:#181a17;--ink:#eeefe8;--mute:#999c91;--line:#2a2d27;--accent:#8fc7a6}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:920px;margin:auto;padding:28px 20px 60px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:1px solid var(--line);border-radius:99px;padding:7px 14px}
+button.on,button.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+input,textarea,select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+h1{font-size:clamp(34px,9vw,58px);line-height:1.05;letter-spacing:-.035em;margin:44px 0 12px}
+h2{font-size:13px;color:var(--mute);font-weight:500}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.lead{color:var(--mute);max-width:52ch;white-space:pre-line}
+.tools{margin:36px 0 22px;display:grid;gap:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.chips button{white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:28px 18px}
+.thumb{position:relative;aspect-ratio:4/3;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);cursor:pointer}
+.thumb b{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;color:var(--line)}
+.thumb iframe{position:absolute;top:0;left:0;width:390px;height:293px;border:0;transform-origin:0 0;pointer-events:none}
+.card h3{font-size:18px;margin-top:11px;letter-spacing:-.01em}
+.card p{color:var(--mute);font-size:14px}
+.meta{font-size:13px;color:var(--accent)}
+.card .row{margin-top:8px;justify-content:flex-start}
+.card button{font-size:13px;padding:4px 12px}
+footer{margin-top:56px;border-top:1px solid var(--line);padding-top:18px;color:var(--mute);font-size:14px}
+dialog{margin:auto;width:min(480px,92vw);border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);padding:20px}
+dialog::backdrop{background:#0008}
+form{display:grid;gap:10px}
+label.check{display:flex;gap:8px;align-items:center;font-size:14px}
+label.check input{width:auto}
+#viewer{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:5}
+#viewer .row{padding:8px 12px;border-bottom:1px solid var(--line)}
+#viewer iframe{flex:1;border:0;width:100%;background:#fff}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <strong>Quicksave</strong>
+  <div class="row">
+    <button id="add" class="solid" hidden>+ Add</button>
+    <button id="editAbout" hidden>Edit about</button>
+    <button id="lock">Private</button>
+  </div>
+</header>
+<h1>Things I've built.</h1>
+<p class="lead" id="about"></p>
+<div class="tools">
+  <input id="search" type="search" placeholder="Search projects">
+  <div class="chips" id="chips"></div>
+</div>
+<div class="grid" id="grid"></div>
+<p class="lead" id="empty" hidden>Nothing here yet.</p>
+<footer class="row"><span id="views"></span><span id="mode"></span></footer>
+</main>
+
+<div id="viewer">
+  <div class="row"><button id="back">← Back</button><strong id="vtitle"></strong><a id="vlink" target="_blank" rel="noopener">New tab</a></div>
+  <iframe id="vframe" allow="fullscreen; autoplay; gamepad"></iframe>
+</div>
+
+<dialog id="editor">
+  <form id="form">
+    <input name="title" placeholder="Title" required>
+    <input name="desc" placeholder="Short description">
+    <input name="category" placeholder="Category (Games, Websites, School…)" required list="cats">
+    <datalist id="cats"></datalist>
+    <select name="visibility"><option value="public">Public</option><option value="private">Private</option></select>
+    <select name="type"><option value="link">Website link</option><option value="html">HTML file / code</option></select>
+    <input name="url" type="url" placeholder="https://…">
+    <div id="htmlBox">
+      <input id="file" type="file" accept=".html,.htm,text/html">
+      <textarea name="html" rows="6" placeholder="…or paste the HTML code here"></textarea>
+    </div>
+    <label class="check"><input type="checkbox" name="preview" checked> Show live preview</label>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="solid">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="login">
+  <form id="loginForm">
+    <input name="email" type="email" placeholder="Email" required>
+    <input name="password" type="password" placeholder="Password" required>
+    <div class="row"><button type="button" data-close>Cancel</button><button class="solid">Sign in</button></div>
+  </form>
+</dialog>
+
+<script type="module">
+const firebaseConfig = {
+  apiKey: "AIzaSyBDsx2cqtcfg_TS2yzRhcNBfUyOLL0cJC4",
+  authDomain: "portfolio-aab7c.firebaseapp.com",
+  projectId: "portfolio-aab7c",
+  storageBucket: "portfolio-aab7c.firebasestorage.app",
+  messagingSenderId: "482730020728",
+  appId: "1:482730020728:web:3c528dd8bb294e6e8ac28d"
+};
+const ADMIN_UID = "aEkS3PhjVShcwFj8iJLLLkW3Ik62";
+
+const $ = s => document.querySelector(s);
+const demo = firebaseConfig.apiKey === "PASTE_HERE";
+const defaultAbout = "I'm Quicksave, a 4th-year BSIT student at ESSU Salcedo. I build games, websites and small experiments, mostly on my phone.";
+let items = [], admin = false, category = "All", editing = null, store;
+
+const sample = (title, color) => `<!DOCTYPE html><meta name="viewport" content="width=device-width"><body style="margin:0;height:100vh;display:grid;place-items:center;background:${color};color:#fff;font:700 34px system-ui">${title}`;
+
+function demoStore() {
+  const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+  let data = read("hub", [
+    { id: "1", title: "Sample game", desc: "Replace this with a real project.", category: "Games", visibility: "public", type: "html", html: sample("Play", "#2f5d46"), preview: true, created: 2 },
+    { id: "2", title: "Sample website", desc: "Edit or delete from the Private button.", category: "Websites", visibility: "public", type: "html", html: sample("Hello", "#8a4b2f"), preview: true, created: 1 }
+  ]);
+  return {
+    onUser: cb => cb(false),
+    login: async () => {},
+    logout: async () => {},
+    list: async isAdmin => data.filter(p => isAdmin || p.visibility === "public"),
+    html: async p => p.html,
+    save: async (p, id) => { id ||= String(Date.now()); data = [{ ...p, id }, ...data.filter(x => x.id !== id)]; write("hub", data) },
+    remove: async id => { data = data.filter(x => x.id !== id); write("hub", data) },
+    about: async () => read("hubAbout", defaultAbout),
+    setAbout: async t => write("hubAbout", t),
+    view: async () => { const n = read("hubViews", 0) + 1; write("hubViews", n); return n }
+  };
+}
+
+async function fireStore() {
+  const base = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+  const [{ initializeApp }, A, F] = await Promise.all(["app", "auth", "firestore"].map(m => import(base + m + ".js")));
+  const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
+  const ref = (c, id) => F.doc(db, c, id);
+  return {
+    onUser: cb => A.onAuthStateChanged(auth, u => cb(u?.uid === ADMIN_UID)),
+    login: (e, p) => A.signInWithEmailAndPassword(auth, e, p),
+    logout: () => A.signOut(auth),
+    list: async isAdmin => {
+      const col = F.collection(db, "projects");
+      const snap = await F.getDocs(isAdmin ? col : F.query(col, F.where("visibility", "==", "public")));
+      return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+    },
+    html: async p => (await F.getDoc(ref("files", p.id))).data()?.html || "",
+    save: async ({ html, ...meta }, id) => {
+      id ||= F.doc(F.collection(db, "projects")).id;
+      const batch = F.writeBatch(db);
+      batch.set(ref("projects", id), meta);
+      batch.set(ref("files", id), { html, visibility: meta.visibility });
+      await batch.commit();
+    },
+    remove: async id => { const b = F.writeBatch(db); b.delete(ref("projects", id)); b.delete(ref("files", id)); await b.commit() },
+    about: async () => (await F.getDoc(ref("site", "about"))).data()?.text || defaultAbout,
+    setAbout: text => F.setDoc(ref("site", "about"), { text }),
+    view: async () => {
+      const r = ref("site", "stats");
+      let seen = false;
+      try { seen = sessionStorage.getItem("seen") } catch {}
+      if (!seen) {
+        await F.setDoc(r, { views: F.increment(1) }, { merge: true });
+        try { sessionStorage.setItem("seen", 1) } catch {}
+      }
+      return (await F.getDoc(r)).data()?.views || 0;
+    }
+  };
+}
+
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n };
+
+const observer = new IntersectionObserver(entries => entries.forEach(async e => {
+  if (!e.isIntersecting) return;
+  observer.unobserve(e.target);
+  const p = e.target.project;
+  const frame = el("iframe", { tabIndex: -1, title: "" });
+  frame.sandbox = p.type === "link" ? "allow-scripts allow-same-origin" : "allow-scripts";
+  if (p.type === "link") frame.src = p.url; else frame.srcdoc = await store.html(p);
+  frame.style.transform = `scale(${e.target.clientWidth / 390})`;
+  e.target.append(frame);
+}), { rootMargin: "200px" });
+
+function card(p) {
+  const thumb = el("div", { className: "thumb", onclick: () => open(p) }, el("b", { textContent: p.title[0] }));
+  thumb.project = p;
+  if (p.preview) observer.observe(thumb);
+  const box = el("article", { className: "card" }, thumb,
+    el("h3", { textContent: p.title }),
+    el("p", { textContent: p.desc || "" }),
+    el("span", { className: "meta", textContent: p.category + (p.visibility === "private" ? " · Private" : "") }));
+  if (admin) box.append(el("div", { className: "row" },
+    el("button", { textContent: "Edit", onclick: () => edit(p) }),
+    el("button", { textContent: "Delete", onclick: async () => { if (confirm(`Delete "${p.title}"?`)) { await store.remove(p.id); refresh() } } })));
+  return box;
+}
+
+function render() {
+  const q = $("#search").value.toLowerCase();
+  const cats = [...new Set(items.map(p => p.category))];
+  if (!cats.includes(category)) category = "All";
+  $("#chips").replaceChildren(...["All", ...cats].map(c => el("button", { textContent: c, className: c === category ? "on" : "", onclick: () => { category = c; render() } })));
+  $("#cats").replaceChildren(...cats.map(c => el("option", { value: c })));
+  const shown = items.filter(p => (category === "All" || p.category === category) && `${p.title} ${p.desc} ${p.category}`.toLowerCase().includes(q));
+  observer.disconnect();
+  $("#grid").replaceChildren(...shown.map(card));
+  $("#empty").hidden = shown.length > 0;
+}
+
+async function refresh() {
+  items = (await store.list(admin)).sort((a, b) => b.created - a.created);
+  render();
+}
+
+function setAdmin(v) {
+  admin = v;
+  $("#add").hidden = $("#editAbout").hidden = !v;
+  $("#lock").textContent = v ? "Lock" : "Private";
+  refresh().catch(fail);
+}
+
+async function open(p) {
+  const f = $("#vframe");
+  f.removeAttribute("srcdoc");
+  f.removeAttribute("src");
+  $("#vtitle").textContent = p.title;
+  $("#vlink").hidden = p.type !== "link";
+  if (p.type === "link") { $("#vlink").href = p.url; f.src = p.url }
+  else f.srcdoc = await store.html(p);
+  $("#viewer").style.display = "flex";
+  history.pushState({ view: 1 }, "");
+}
+
+const close = () => { $("#viewer").style.display = "none"; $("#vframe").removeAttribute("srcdoc"); $("#vframe").src = "about:blank" };
+onpopstate = close;
+$("#back").onclick = () => history.back();
+
+const form = $("#form"), field = n => form.elements[n];
+const syncType = () => { const link = field("type").value === "link"; field("url").hidden = !link; field("url").required = link; $("#htmlBox").hidden = link };
+field("type").onchange = syncType;
+
+async function edit(p) {
+  form.reset();
+  editing = p || null;
+  if (p) {
+    for (const k of ["title", "desc", "category", "visibility", "type", "url"]) field(k).value = p[k] || "";
+    field("html").value = p.type === "html" ? await store.html(p) : "";
+    field("preview").checked = p.preview;
+  }
+  syncType();
+  $("#editor").showModal();
+}
+
+$("#file").onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  field("html").value = await f.text();
+  if (!field("title").value) field("title").value = f.name.replace(/\.html?$/i, "");
+};
+
+form.onsubmit = async e => {
+  e.preventDefault();
+  const link = field("type").value === "link";
+  const html = link ? "" : field("html").value;
+  if (!link && !html.trim()) return alert("Choose a file or paste the code.");
+  if (link && !/^https?:\/\//i.test(field("url").value)) return alert("Use a link that starts with https://");
+  if (new Blob([html]).size > 900000) return alert("That file is over 900 KB. Host it on GitHub Pages and add it as a link instead.");
+  const p = { title: field("title").value.trim(), desc: field("desc").value.trim(), category: field("category").value.trim(), visibility: field("visibility").value, type: field("type").value, url: link ? field("url").value : "", html, preview: field("preview").checked, created: editing?.created || Date.now() };
+  try { await store.save(p, editing?.id); $("#editor").close(); refresh() } catch (err) { fail(err) }
+};
+
+$("#lock").onclick = async () => {
+  if (demo) return setAdmin(!admin);
+  if (admin) return store.logout();
+  $("#login").showModal();
+};
+$("#loginForm").onsubmit = async e => {
+  e.preventDefault();
+  try { await store.login(e.target.email.value, e.target.password.value); e.target.reset(); $("#login").close() } catch { alert("Wrong email or password.") }
+};
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+$("#add").onclick = () => edit();
+$("#editAbout").onclick = async () => {
+  const t = prompt("About me", $("#about").textContent);
+  if (t !== null) { await store.setAbout(t); $("#about").textContent = t }
+};
+$("#search").oninput = render;
+
+function fail(err) { console.error(err); alert("Something went wrong: " + err.message) }
+
+try {
+  store = demo ? demoStore() : await fireStore();
+  $("#mode").textContent = demo ? "Demo mode: saved on this device only" : "";
+  store.onUser(setAdmin);
+  store.about().then(t => $("#about").textContent = t).catch(fail);
+  store.view().then(n => $("#views").textContent = `${n} view${n === 1 ? "" : "s"}`).catch(console.error);
+} catch (err) { fail(err) }
+</script>
+</body>
+</html>
