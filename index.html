@@ -25,6 +25,7 @@ header,.row{display:flex;justify-content:space-between;align-items:center;gap:8p
 .thumb{position:relative;aspect-ratio:4/3;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);cursor:pointer}
 .thumb b{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;color:var(--line)}
 .thumb iframe{position:absolute;top:0;left:0;width:390px;height:293px;border:0;transform-origin:0 0;pointer-events:none}
+#pinGrid{margin-bottom:36px}h2#pinHead,h2#allHead{margin:0 0 14px}#pinGrid:empty{margin:0}
 .card h3{font-size:18px;margin-top:11px;letter-spacing:-.01em}
 .card p{color:var(--mute);font-size:14px}
 .meta{font-size:13px;color:var(--accent)}
@@ -58,6 +59,9 @@ label.check input{width:auto}
   <input id="search" type="search" placeholder="Search projects">
   <div class="chips" id="chips"></div>
 </div>
+<h2 id="pinHead" hidden>📌 Pinned</h2>
+<div class="grid" id="pinGrid"></div>
+<h2 id="allHead" hidden>All projects</h2>
 <div class="grid" id="grid"></div>
 <p class="lead" id="empty" hidden>Nothing here yet.</p>
 <footer class="row"><span id="views"></span><span id="mode"></span></footer>
@@ -81,6 +85,7 @@ label.check input{width:auto}
       <input id="file" type="file" accept=".html,.htm,text/html">
       <textarea name="html" rows="6" placeholder="…or paste the HTML code here"></textarea>
     </div>
+    <label class="check"><input type="checkbox" name="pinned"> Pin to top</label>
     <label class="check"><input type="checkbox" name="preview" checked> Show live preview</label>
     <div class="row"><button type="button" data-close>Cancel</button><button class="solid">Save</button></div>
   </form>
@@ -191,8 +196,9 @@ function card(p) {
   const box = el("article", { className: "card" }, thumb,
     el("h3", { textContent: p.title }),
     el("p", { textContent: p.desc || "" }),
-    el("span", { className: "meta", textContent: p.category + (p.visibility === "private" ? " · Private" : "") }));
+    el("span", { className: "meta", textContent: (p.pinned ? "📌 " : "") + p.category + (p.visibility === "private" ? " · Private" : "") }));
   if (admin) box.append(el("div", { className: "row" },
+    el("button", { textContent: p.pinned ? "Unpin" : "Pin", onclick: () => pin(p) }),
     el("button", { textContent: "Edit", onclick: () => edit(p) }),
     el("button", { textContent: "Delete", onclick: async () => { if (confirm(`Delete "${p.title}"?`)) { await store.remove(p.id); refresh() } } })));
   return box;
@@ -206,8 +212,19 @@ function render() {
   $("#cats").replaceChildren(...cats.map(c => el("option", { value: c })));
   const shown = items.filter(p => (category === "All" || p.category === category) && `${p.title} ${p.desc} ${p.category}`.toLowerCase().includes(q));
   observer.disconnect();
-  $("#grid").replaceChildren(...shown.map(card));
+  const pinned = shown.filter(p => p.pinned), rest = shown.filter(p => !p.pinned);
+  $("#pinGrid").replaceChildren(...pinned.map(card));
+  $("#grid").replaceChildren(...rest.map(card));
+  $("#pinHead").hidden = !pinned.length;
+  $("#allHead").hidden = !pinned.length || !rest.length;
   $("#empty").hidden = shown.length > 0;
+}
+
+async function pin(p) {
+  const { id, ...meta } = p;
+  meta.html = p.type === "html" ? await store.html(p) : "";
+  meta.pinned = !p.pinned;
+  try { await store.save(meta, id); refresh() } catch (err) { fail(err) }
 }
 
 async function refresh() {
@@ -249,6 +266,7 @@ async function edit(p) {
     for (const k of ["title", "desc", "category", "visibility", "type", "url"]) field(k).value = p[k] || "";
     field("html").value = p.type === "html" ? await store.html(p) : "";
     field("preview").checked = p.preview;
+    field("pinned").checked = !!p.pinned;
   }
   syncType();
   $("#editor").showModal();
@@ -268,7 +286,7 @@ form.onsubmit = async e => {
   if (!link && !html.trim()) return alert("Choose a file or paste the code.");
   if (link && !/^https?:\/\//i.test(field("url").value)) return alert("Use a link that starts with https://");
   if (new Blob([html]).size > 900000) return alert("That file is over 900 KB. Host it on GitHub Pages and add it as a link instead.");
-  const p = { title: field("title").value.trim(), desc: field("desc").value.trim(), category: field("category").value.trim(), visibility: field("visibility").value, type: field("type").value, url: link ? field("url").value : "", html, preview: field("preview").checked, created: editing?.created || Date.now() };
+  const p = { title: field("title").value.trim(), desc: field("desc").value.trim(), category: field("category").value.trim(), visibility: field("visibility").value, type: field("type").value, url: link ? field("url").value : "", html, preview: field("preview").checked, pinned: field("pinned").checked, created: editing?.created || Date.now() };
   try { await store.save(p, editing?.id); $("#editor").close(); refresh() } catch (err) { fail(err) }
 };
 
